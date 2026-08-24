@@ -275,6 +275,28 @@
   </div>
 </div>
 
+<div class="section" style="padding: 12px 16px; margin-bottom: 14px; background: var(--blue-soft); border-color: var(--blue);">
+  <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
+    <strong style="font-size:13px; color: var(--dark);">Today's cash snapshot:</strong>
+    <label style="display:flex; align-items:center; gap:6px; font-size:12px; color: var(--text-muted);">
+      $ <input type="number" step="0.01" id="today-amount" style="width:130px;">
+    </label>
+    <label style="display:flex; align-items:center; gap:6px; font-size:12px; color: var(--text-muted);">
+      as of
+      <select id="today-month" style="width:auto;">
+        <option>Jan</option><option>Feb</option><option>Mar</option><option>Apr</option>
+        <option>May</option><option>Jun</option><option>Jul</option><option>Aug</option>
+        <option>Sep</option><option>Oct</option><option>Nov</option><option>Dec</option>
+      </select>
+      <input type="number" min="1" max="31" step="1" id="today-day" style="width:60px;">
+    </label>
+    <button class="btn-small" onclick="clearTodaysCash()" style="margin-left:auto;">Clear</button>
+  </div>
+  <div style="font-size:11px; color: var(--text-muted); margin-top:6px;">
+    Overrides the projected end of the selected month, then cascades downstream. Clear to revert to pure baseline projection.
+  </div>
+</div>
+
 <div class="instructions">
   <strong>Monthly update workflow:</strong>
   <ol>
@@ -435,6 +457,7 @@ function unlock() {
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.0/dist/chart.umd.js" integrity="sha384-iU8HYtnGQ8Cy4zl7gbNMOhsDTTKX02BTXptVP/vqAWIaTfM7isw76iyZCsjL2eVi" crossorigin="anonymous"></script>
 <script>
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const DAYS_IN_MONTH = { Jan:31, Feb:28, Mar:31, Apr:30, May:31, Jun:30, Jul:31, Aug:31, Sep:30, Oct:31, Nov:30, Dec:31 };
 const STORAGE_KEY = 'cashflow-2026-v2';
 
 const DEFAULT_STATE = {
@@ -446,6 +469,7 @@ const DEFAULT_STATE = {
     revAdjPct: 0, expAdjPct: 0, revGrowthPct: 0, oneTime: [], showScenario: true
   },
   savedScenarios: {},
+  todaysCash: { amount: 52695.28, month: 'Aug', day: 20 },
   monthly: [
     { month:'Jan', type:'actual', revenue:48609.20, expenses:39280.64, endCash:49591.25 },
     { month:'Feb', type:'actual', revenue:34828.94, expenses:57675.04, endCash:21093.63 },
@@ -474,6 +498,7 @@ function loadState() {
       if (!s.scenario) s.scenario = JSON.parse(JSON.stringify(DEFAULT_STATE.scenario));
       if (!s.scenario.oneTime) s.scenario.oneTime = [];
       if (!s.savedScenarios) s.savedScenarios = {};
+      if (!s.todaysCash) s.todaysCash = JSON.parse(JSON.stringify(DEFAULT_STATE.todaysCash));
       return s;
     }
   } catch (e) { console.warn('Load failed:', e); }
@@ -620,6 +645,7 @@ function fmtDelta(v) {
 
 function computeBaseline() {
   const b = state.baseline;
+  const tc = state.todaysCash;
   let prevEnd = null;
   state.monthly.forEach(m => {
     if (m.type === 'actual') {
@@ -629,13 +655,20 @@ function computeBaseline() {
       const rev = b.revenue - b.coachTrainingBaseline + ct;
       m.revenue = rev;
       m.expenses = b.expenses;
-      m.endCash = (prevEnd ?? 0) + (rev - b.expenses);
+      // If today's cash falls in THIS projected month, anchor end cash to it + pro-rated remaining days
+      if (tc && tc.amount && tc.month === m.month) {
+        const days = DAYS_IN_MONTH[m.month] || 30;
+        const rem = Math.max(0, days - (tc.day || 15));
+        m.endCash = tc.amount + (rev - b.expenses) * (rem / days);
+      } else {
+        m.endCash = (prevEnd ?? 0) + (rev - b.expenses);
+      }
       prevEnd = m.endCash;
     }
   });
 }
 function computeScenario() {
-  const b = state.baseline; const s = state.scenario;
+  const b = state.baseline; const s = state.scenario; const tc = state.todaysCash;
   scenarioEndCash = new Array(12).fill(null);
   let prevEnd = null; let projectedIdx = 0;
   state.monthly.forEach((m, i) => {
@@ -655,7 +688,13 @@ function computeScenario() {
           else exp += Number(item.amount) || 0;
         }
       });
-      scenarioEndCash[i] = (prevEnd ?? 0) + (rev - exp);
+      if (tc && tc.amount && tc.month === m.month) {
+        const days = DAYS_IN_MONTH[m.month] || 30;
+        const rem = Math.max(0, days - (tc.day || 15));
+        scenarioEndCash[i] = tc.amount + (rev - exp) * (rem / days);
+      } else {
+        scenarioEndCash[i] = (prevEnd ?? 0) + (rev - exp);
+      }
       prevEnd = scenarioEndCash[i];
       projectedIdx++;
     }
@@ -664,7 +703,7 @@ function computeScenario() {
 
 function render() {
   computeBaseline(); computeScenario();
-  renderCards(); renderTable(); renderBaselineInputs(); renderScenarioInputs(); renderOneTimeList(); renderChart();
+  renderCards(); renderTable(); renderBaselineInputs(); renderScenarioInputs(); renderOneTimeList(); renderTodaysCashInputs(); renderChart();
 }
 
 function renderCards() {
@@ -672,8 +711,15 @@ function renderCards() {
   state.monthly.forEach(m => {
     if (m.type === 'actual') { lastActual = m; ytdNet += (m.revenue - m.expenses); actualCount++; }
   });
-  document.getElementById('current-cash').textContent = lastActual ? fmt(lastActual.endCash) : '$—';
-  document.getElementById('current-cash-as-of').textContent = lastActual ? 'End of ' + lastActual.month : '';
+  // Prefer today's cash if set, otherwise last actual
+  const tc = state.todaysCash;
+  if (tc && tc.amount) {
+    document.getElementById('current-cash').textContent = fmt(tc.amount);
+    document.getElementById('current-cash-as-of').textContent = tc.month + ' ' + tc.day + ' (today)';
+  } else {
+    document.getElementById('current-cash').textContent = lastActual ? fmt(lastActual.endCash) : '$—';
+    document.getElementById('current-cash-as-of').textContent = lastActual ? 'End of ' + lastActual.month : '';
+  }
   document.getElementById('ytd-net').textContent = fmt(ytdNet);
   document.getElementById('ytd-months').textContent = actualCount + ' month' + (actualCount === 1 ? '' : 's') + ' of actuals';
   const dec = state.monthly[11];
@@ -733,6 +779,16 @@ function updateField(idx, field, value) {
   saveState(); render();
 }
 
+function renderTodaysCashInputs() {
+  const tc = state.todaysCash || {};
+  document.getElementById('today-amount').value = tc.amount ?? '';
+  document.getElementById('today-month').value = tc.month || 'Aug';
+  document.getElementById('today-day').value = tc.day || '';
+}
+function clearTodaysCash() {
+  state.todaysCash = { amount: null, month: null, day: null };
+  saveState(); render();
+}
 function renderBaselineInputs() {
   const b = state.baseline;
   document.getElementById('base-rev').value = b.revenue;
@@ -846,6 +902,22 @@ function wireInputs() {
     state.scenario.showScenario = e.target.checked;
     saveState(); render();
   });
+  // Today's cash inputs
+  const tcAmount = document.getElementById('today-amount');
+  const tcMonth = document.getElementById('today-month');
+  const tcDay = document.getElementById('today-day');
+  const updateTC = () => {
+    const amt = parseFloat(tcAmount.value);
+    state.todaysCash = {
+      amount: isNaN(amt) ? null : amt,
+      month: tcMonth.value,
+      day: parseInt(tcDay.value) || null
+    };
+    saveState(); render();
+  };
+  tcAmount.addEventListener('change', updateTC);
+  tcMonth.addEventListener('change', updateTC);
+  tcDay.addEventListener('change', updateTC);
 }
 
 function renderChart() {
