@@ -352,23 +352,25 @@
       <span>Show scenario overlay</span>
     </label>
   </div>
-  <div class="slider-row">
-    <label>Revenue adjustment (per month)</label>
-    <input type="range" id="rev-adj" min="-20000" max="20000" step="500" value="0">
-    <span class="value" id="rev-adj-val">$0</span>
+  <div style="font-size:12px; color: var(--text-muted); margin-bottom:14px; padding: 10px 12px; background: var(--blue-soft); border-radius: 6px; line-height: 1.6;">
+    <strong style="color: var(--dark);">Scenario levers:</strong> Enter concrete numbers for the things we actually plan around. Changes here flow into the <strong>2027 tab</strong> and the runway calculation.
   </div>
-  <div class="slider-row">
-    <label>Expense adjustment (per month)</label>
-    <input type="range" id="exp-adj" min="-20000" max="20000" step="500" value="0">
-    <span class="value" id="exp-adj-val">$0</span>
+
+  <div style="font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; font-weight: 600; margin-bottom: 8px;">Quick Scenarios</div>
+  <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px;">
+    <button class="btn-small" onclick="applyPreset('none')">No new training</button>
+    <button class="btn-small" onclick="applyPreset('steady')">LA $2,500/mo steady</button>
+    <button class="btn-small" onclick="applyPreset('cohort')">2 coaches × $7K/qtr</button>
+    <button class="btn-small" onclick="applyPreset('both')">LA + cohort</button>
+    <button class="btn-small" onclick="applyPreset('reset')">Reset to current</button>
   </div>
-  <div class="slider-row">
-    <label>Monthly revenue growth ($/mo)</label>
-    <input type="range" id="rev-growth" min="-2000" max="5000" step="100" value="0">
-    <span class="value" id="rev-growth-val">$0/mo</span>
-  </div>
-  <div style="font-size: 11px; color: var(--text-muted); margin: -4px 0 10px 2px;">
-    Baseline reference (9-mo avg): Revenue ~$43,020/mo (Membership $18,937 + Sync $12,515 + Other $5,177 + CT ~$6,391) · Expenses ~$42,186/mo
+
+  <div style="font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; font-weight: 600; margin-bottom: 8px;">Custom Inputs</div>
+  <div class="grid-2col" style="max-width: 800px; margin-bottom: 14px;">
+    <label><span>Dec 2026 Coach Credentialing</span><input type="number" id="s-dec-ct" step="100"></label>
+    <label><span>Leader Accelerator monthly (Jan 2027+)</span><input type="number" id="s-la" step="100"></label>
+    <label><span>New coach cohort revenue — each quarter (Jan/Apr/Jul/Oct 2027)</span><input type="number" id="s-q-cohort" step="500"></label>
+    <label><span>Monthly expense change (Jan 2027+)</span><input type="number" id="s-exp-change" step="100"></label>
   </div>
 
   <div style="margin-top:18px;">
@@ -646,7 +648,7 @@ function unlock() {
 <script>
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const DAYS_IN_MONTH = { Jan:31, Feb:28, Mar:31, Apr:30, May:31, Jun:30, Jul:31, Aug:31, Sep:30, Oct:31, Nov:30, Dec:31 };
-const STORAGE_KEY = 'cashflow-2026-v18';
+const STORAGE_KEY = 'cashflow-2026-v19';
 
 const DEFAULT_STATE = {
   baseline: {
@@ -664,7 +666,7 @@ const DEFAULT_STATE = {
   savedScenarios: {},
   todaysCash: { amount: 49745.84, month: 'Dec', day: 1 },
   restrictedCash: { amount: 14000, label: 'Feb Coach Refuel event sponsors' },
-  y2027: { monthlyRev: 38714, monthlyExp: 42186, quarterlyCommission: 4380, leaderAccelerator: 2500 },
+  y2027: { monthlyRev: 38714, monthlyExp: 42186, quarterlyCommission: 4380, leaderAccelerator: 2500, quarterlyCohort: 0 },
   monthly: [
     { month:'Jan', type:'actual', revenue:48609.20, expenses:39280.64, endCash:49591.25 },
     { month:'Feb', type:'actual', revenue:34828.94, expenses:57675.04, endCash:21093.63 },
@@ -1053,13 +1055,39 @@ function renderBaselineInputs() {
 }
 function renderScenarioInputs() {
   const s = state.scenario;
-  document.getElementById('rev-adj').value = s.revAdjAbs || 0;
-  document.getElementById('exp-adj').value = s.expAdjAbs || 0;
-  document.getElementById('rev-growth').value = s.revGrowthAbs || 0;
   document.getElementById('scenario-on').checked = s.showScenario;
-  updateSliderLabel('rev-adj', s.revAdjAbs || 0, '');
-  updateSliderLabel('exp-adj', s.expAdjAbs || 0, '');
-  updateSliderLabel('rev-growth', s.revGrowthAbs || 0, '/mo');
+  // New concrete inputs
+  const decCT = document.getElementById('s-dec-ct');
+  const la = document.getElementById('s-la');
+  const qCohort = document.getElementById('s-q-cohort');
+  const expChange = document.getElementById('s-exp-change');
+  if (decCT) decCT.value = state.baseline.coachTrainingByMonth.Dec || 0;
+  if (la) la.value = state.y2027.leaderAccelerator || 0;
+  if (qCohort) qCohort.value = state.y2027.quarterlyCohort || 0;
+  if (expChange) expChange.value = (state.y2027.monthlyExp || 42186) - 42186;  // delta from original baseline
+}
+function applyPreset(name) {
+  if (name === 'none') {
+    state.y2027.leaderAccelerator = 0;
+    state.y2027.quarterlyCohort = 0;
+  } else if (name === 'steady') {
+    state.y2027.leaderAccelerator = 2500;
+    state.y2027.quarterlyCohort = 0;
+  } else if (name === 'cohort') {
+    state.y2027.leaderAccelerator = 0;
+    state.y2027.quarterlyCohort = 14000;  // 2 coaches × $7K
+  } else if (name === 'both') {
+    state.y2027.leaderAccelerator = 2500;
+    state.y2027.quarterlyCohort = 14000;
+  } else if (name === 'reset') {
+    state.y2027.leaderAccelerator = DEFAULT_STATE.y2027.leaderAccelerator;
+    state.y2027.quarterlyCohort = DEFAULT_STATE.y2027.quarterlyCohort;
+    state.y2027.monthlyExp = DEFAULT_STATE.y2027.monthlyExp;
+    state.baseline.coachTrainingByMonth.Dec = 0;
+  }
+  saveState();
+  render();
+  render2027();
 }
 function updateSliderLabel(id, val, suffix) {
   const el = document.getElementById(id + '-val');
@@ -1136,6 +1164,7 @@ function render2027() {
   const dec2026Sc = scenarioEndCash[11] ?? dec2026Base;
   const start = state.scenario.showScenario ? dec2026Sc : dec2026Base;
   const leaderAccel = y.leaderAccelerator || 0;
+  const qCohort = y.quarterlyCohort || 0;
   const totalRev = (y.monthlyRev || 0) + leaderAccel;
   const monthlyNet = totalRev - (y.monthlyExp || 0);
   // Factor in Feb event: restricted cash flowing out as event expense
@@ -1148,7 +1177,10 @@ function render2027() {
   let running = start;
   MONTHS.forEach((mo, i) => {
     running += monthlyNet;
-    if (commissionMonths.includes(mo)) running -= qCommission;
+    if (commissionMonths.includes(mo)) {
+      running -= qCommission;
+      running += qCohort;  // new coach cohort revenue in Q start months
+    }
     if (mo === 'Feb') running -= febEventOutflow; // event clears restricted money
     monthEnds.push(running);
   });
@@ -1194,23 +1226,31 @@ function render2027() {
     tr.className = 'projected';
     const monthEnd = monthEnds[i];
     let expThisMonth = y.monthlyExp;
+    let revThisMonth = totalRev;
     const notes = [];
+    const revNotes = [];
     if (commissionMonths.includes(mo) && qCommission > 0) {
       expThisMonth += qCommission;
       notes.push('<span style="color: var(--pink); font-size: 11px;">+$' + qCommission.toLocaleString() + ' comm</span>');
+    }
+    if (commissionMonths.includes(mo) && qCohort > 0) {
+      revThisMonth += qCohort;
+      revNotes.push('<span style="color: var(--green); font-size: 11px;">+$' + qCohort.toLocaleString() + ' cohort</span>');
     }
     if (mo === 'Feb' && febEventOutflow > 0) {
       expThisMonth += febEventOutflow;
       notes.push('<span style="color: var(--pink); font-size: 11px;">+$' + febEventOutflow.toLocaleString() + ' event</span>');
     }
-    const netThisMonth = totalRev - expThisMonth;
+    const netThisMonth = revThisMonth - expThisMonth;
     const netClass = netThisMonth >= 0 ? 'net-pos' : 'net-neg';
     const endClass = monthEnd <= 0 ? 'style="color: var(--pink); font-weight: 700;"' : '';
     const noteStr = notes.length ? ' ' + notes.join(' ') : '';
-    const revNote = leaderAccel > 0 ? ' <span style="color: var(--green); font-size: 11px;">(incl. $' + leaderAccel.toLocaleString() + ' LA)</span>' : '';
+    const laNote = leaderAccel > 0 ? '<span style="color: var(--green); font-size: 11px;">+$' + leaderAccel.toLocaleString() + ' LA</span>' : '';
+    const allRevNotes = [laNote, ...revNotes].filter(x => x).join(' ');
+    const revNoteStr = allRevNotes ? ' ' + allRevNotes : '';
     tr.innerHTML = `
       <td><strong>${mo}</strong></td>
-      <td>${fmt(totalRev)}${revNote}</td>
+      <td>${fmt(revThisMonth)}${revNoteStr}</td>
       <td>${fmt(expThisMonth)}${noteStr}</td>
       <td class="${netClass}">${fmt(netThisMonth)}</td>
       <td class="end-cash" ${endClass}>${fmt(monthEnd)}</td>
@@ -1310,20 +1350,18 @@ function wireInputs() {
       if (!isNaN(v)) { setter(v); saveState(); render(); }
     });
   });
-  const scMap = {
-    'rev-adj': v => state.scenario.revAdjAbs = v,
-    'exp-adj': v => state.scenario.expAdjAbs = v,
-    'rev-growth': v => state.scenario.revGrowthAbs = v,
+  // New concrete scenario inputs
+  const scConcreteMap = {
+    's-dec-ct': v => state.baseline.coachTrainingByMonth.Dec = v,
+    's-la': v => state.y2027.leaderAccelerator = v,
+    's-q-cohort': v => state.y2027.quarterlyCohort = v,
+    's-exp-change': v => state.y2027.monthlyExp = 42186 + v,  // delta applied to baseline
   };
-  Object.entries(scMap).forEach(([id, setter]) => {
-    document.getElementById(id).addEventListener('input', (e) => {
+  Object.entries(scConcreteMap).forEach(([id, setter]) => {
+    const el = document.getElementById(id); if (!el) return;
+    el.addEventListener('change', (e) => {
       const v = parseFloat(e.target.value);
-      if (!isNaN(v)) {
-        setter(v);
-        const suffix = id === 'rev-growth' ? '/mo' : '';
-        updateSliderLabel(id, v, suffix);
-        saveState(); render();
-      }
+      if (!isNaN(v)) { setter(v); saveState(); render(); render2027(); }
     });
   });
   document.getElementById('scenario-on').addEventListener('change', (e) => {
