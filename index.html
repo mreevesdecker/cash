@@ -174,6 +174,27 @@
   }
   .onetime-row select, .onetime-row input { width: 100%; }
 
+  .tabs {
+    display: flex; gap: 4px; margin-bottom: 20px;
+    border-bottom: 2px solid var(--border);
+  }
+  .tab-btn {
+    padding: 10px 20px; background: transparent; border: none;
+    border-bottom: 3px solid transparent; margin-bottom: -2px;
+    font-family: 'Poppins', 'Nunito Sans', 'Avenir Next', 'Segoe UI', sans-serif;
+    font-size: 14px; font-weight: 500; color: var(--text-muted);
+    cursor: pointer; border-radius: 0; transition: all 0.15s;
+  }
+  .tab-btn:hover { color: var(--dark); background: transparent; }
+  .tab-btn.active {
+    color: var(--blue); border-bottom-color: var(--blue); font-weight: 600;
+  }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+  @media (max-width: 900px) {
+    .composition-grid { grid-template-columns: 1fr !important; }
+    .card-row { grid-template-columns: repeat(2, 1fr) !important; }
+  }
   .footer-brand {
     margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--border);
     text-align: center; font-size: 11px; color: var(--text-muted);
@@ -249,8 +270,15 @@
   </div>
 </div>
 
-<h1>2026 Cash Flow</h1>
+<h1>Cash Flow Dashboard</h1>
 <div class="sub">Interactive forecast with monthly actuals, projections, and scenario planning</div>
+
+<div class="tabs">
+  <button class="tab-btn active" onclick="switchTab('2026')">2026</button>
+  <button class="tab-btn" onclick="switchTab('2027')">2027 Projection</button>
+</div>
+
+<div id="tab-2026" class="tab-panel active">
 
 <div class="card-row">
   <div class="card">
@@ -258,10 +286,10 @@
     <div class="val" id="current-cash">$—</div>
     <div class="sub-val" id="current-cash-as-of"></div>
   </div>
-  <div class="card">
-    <div class="label">YTD Net Income</div>
-    <div class="val" id="ytd-net">$—</div>
-    <div class="sub-val" id="ytd-months"></div>
+  <div class="card" style="border-left: 3px solid var(--green);">
+    <div class="label">Available for Operations</div>
+    <div class="val" id="available-cash" style="color: var(--green);">$—</div>
+    <div class="sub-val" id="available-cash-note"></div>
   </div>
   <div class="card">
     <div class="label">Baseline Year-End Cash</div>
@@ -295,6 +323,19 @@
   <div style="font-size:11px; color: var(--text-muted); margin-top:6px;">
     Overrides the projected end of the selected month, then cascades downstream. Clear to revert to pure baseline projection.
   </div>
+  <div style="margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
+    <strong style="font-size:13px; color: var(--dark);">Restricted / Earmarked Cash:</strong>
+    <label style="display:flex; align-items:center; gap:6px; font-size:12px; color: var(--text-muted);">
+      $ <input type="number" step="1" id="restricted-amount" style="width:120px;">
+    </label>
+    <label style="display:flex; align-items:center; gap:6px; font-size:12px; color: var(--text-muted); flex: 1; min-width: 220px;">
+      Note
+      <input type="text" id="restricted-label" style="flex:1; padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 13px; font-family: inherit; color: var(--text); min-width: 180px;">
+    </label>
+  </div>
+  <div style="font-size:11px; color: var(--text-muted); margin-top:6px;">
+    Portion of current cash that's earmarked (sponsor deposits, customer prepayments, etc.) and shouldn't be counted as available for operations. Set to $0 if none.
+  </div>
 </div>
 
 <div class="instructions">
@@ -316,19 +357,22 @@
     </label>
   </div>
   <div class="slider-row">
-    <label>Revenue adjustment</label>
-    <input type="range" id="rev-adj" min="-50" max="50" step="1" value="0">
-    <span class="value" id="rev-adj-val">0%</span>
+    <label>Revenue adjustment (per month)</label>
+    <input type="range" id="rev-adj" min="-20000" max="20000" step="500" value="0">
+    <span class="value" id="rev-adj-val">$0</span>
   </div>
   <div class="slider-row">
-    <label>Expense adjustment</label>
-    <input type="range" id="exp-adj" min="-50" max="50" step="1" value="0">
-    <span class="value" id="exp-adj-val">0%</span>
+    <label>Expense adjustment (per month)</label>
+    <input type="range" id="exp-adj" min="-20000" max="20000" step="500" value="0">
+    <span class="value" id="exp-adj-val">$0</span>
   </div>
   <div class="slider-row">
-    <label>Monthly revenue growth</label>
-    <input type="range" id="rev-growth" min="-10" max="10" step="0.5" value="0">
-    <span class="value" id="rev-growth-val">0%/mo</span>
+    <label>Monthly revenue growth ($/mo)</label>
+    <input type="range" id="rev-growth" min="-2000" max="5000" step="100" value="0">
+    <span class="value" id="rev-growth-val">$0/mo</span>
+  </div>
+  <div style="font-size: 11px; color: var(--text-muted); margin: -4px 0 10px 2px;">
+    Baseline reference (9-mo avg): Revenue ~$43,020/mo (Membership $18,937 + Sync $12,515 + Other $5,177 + CT ~$6,391) · Expenses ~$42,186/mo
   </div>
 
   <div style="margin-top:18px;">
@@ -390,30 +434,178 @@
 </div>
 
 <div class="section">
+  <h2>What's Driving Revenue & Expenses</h2>
+  <div style="font-size: 12px; color: var(--text-muted); margin-bottom: 14px;">
+    9-month averages (Jan–Sep 2026) from your P&L. Shows where the money comes from and where it goes.
+  </div>
+  <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 24px;" class="composition-grid">
+    <div>
+      <h3 style="font-size: 13px; color: var(--dark); margin: 0 0 10px 0; text-transform: uppercase; letter-spacing: 0.5px;">Top Revenue Drivers</h3>
+      <table style="font-size: 13px;">
+        <thead>
+          <tr>
+            <th style="text-align:left;">Revenue line</th>
+            <th>Avg / Mo</th>
+            <th>% of Rev</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>Coach Membership</strong></td><td>$18,937</td><td>44%</td></tr>
+          <tr><td><strong>S2 Sync App</strong></td><td>$12,515</td><td>29%</td></tr>
+          <tr><td><strong>Coach Credentialing</strong></td><td>$6,391</td><td>15%</td></tr>
+          <tr style="background: var(--gold-soft);"><td style="color: var(--text-muted); font-style: italic;">All other revenue</td><td style="color: var(--text-muted);">$5,177</td><td style="color: var(--text-muted);">12%</td></tr>
+          <tr style="border-top: 2px solid var(--dark);"><td><strong>Total Revenue</strong></td><td><strong>$43,020</strong></td><td><strong>100%</strong></td></tr>
+        </tbody>
+      </table>
+      <div style="font-size: 11px; color: var(--text-muted); margin-top: 8px; font-style: italic;">
+        Top 3 lines drive 88% of all revenue.
+      </div>
+    </div>
+    <div>
+      <h3 style="font-size: 13px; color: var(--dark); margin: 0 0 10px 0; text-transform: uppercase; letter-spacing: 0.5px;">Top Expense Lines (COGS + Opex)</h3>
+      <table style="font-size: 13px;">
+        <thead>
+          <tr>
+            <th style="text-align:left;">Expense line</th>
+            <th>Avg / Mo</th>
+            <th>% of Exp</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>Contractors</strong> <span style="color: var(--text-muted); font-size:11px;">(COGS)</span></td><td>$13,531</td><td>32%</td></tr>
+          <tr><td><strong>Admin Contractors</strong> <span style="color: var(--text-muted); font-size:11px;">(Opex)</span></td><td>$12,091</td><td>29%</td></tr>
+          <tr><td><strong>Dues & Subscriptions</strong> <span style="color: var(--text-muted); font-size:11px;">(Opex)</span></td><td>$3,467</td><td>8%</td></tr>
+          <tr><td><strong>Leadership Dev / Learning</strong> <span style="color: var(--text-muted); font-size:11px;">(Opex)</span></td><td>$2,419</td><td>6%</td></tr>
+          <tr><td><strong>Coach Training/Credentialing</strong> <span style="color: var(--text-muted); font-size:11px;">(COGS)</span></td><td>$1,890</td><td>4%</td></tr>
+          <tr><td><strong>Guaranteed Payments – Owners</strong> <span style="color: var(--text-muted); font-size:11px;">(COGS)</span></td><td>$1,675</td><td>4%</td></tr>
+          <tr style="background: var(--gold-soft);"><td style="color: var(--text-muted); font-style: italic;">All other expenses</td><td style="color: var(--text-muted);">$7,113</td><td style="color: var(--text-muted);">17%</td></tr>
+          <tr style="border-top: 2px solid var(--dark);"><td><strong>Total Expenses</strong></td><td><strong>$42,186</strong></td><td><strong>100%</strong></td></tr>
+        </tbody>
+      </table>
+      <div style="font-size: 11px; color: var(--text-muted); margin-top: 8px; font-style: italic;">
+        Contractors + Admin Contractors alone = 61% of all expenses.
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
   <h2>Cash Balance Trajectory</h2>
   <div id="chart-wrap"><canvas id="chart"></canvas></div>
 </div>
 
 <div class="section">
   <h2>Baseline Assumptions</h2>
-  <div class="grid-2col">
-    <label><span>Monthly Revenue Baseline</span><input type="number" id="base-rev" step="1"></label>
-    <label><span>Monthly Expenses Baseline</span><input type="number" id="base-exp" step="1"></label>
-    <label><span>Baseline CT+Cred avg (embedded)</span><input type="number" id="ct-baseline" step="1"></label>
-    <label><span>Aug Coach Training Rev</span><input type="number" id="ct-aug" step="1"></label>
-    <label><span>Sep Coach Training Rev</span><input type="number" id="ct-sep" step="1"></label>
-    <label><span>Oct Coach Training Rev</span><input type="number" id="ct-oct" step="1"></label>
-    <label><span>Nov Coach Training Rev</span><input type="number" id="ct-nov" step="1"></label>
-    <label><span>Dec Coach Training Rev</span><input type="number" id="ct-dec" step="1"></label>
+  <div style="font-size:12px; color: var(--text-muted); margin-bottom:14px; padding: 10px 12px; background: var(--blue-soft); border-radius: 6px; line-height: 1.6;">
+    <strong style="color: var(--dark);">How projected revenue works:</strong> Each projected month's revenue = <em>Coach Membership + S2 Sync + All Other Revenue + that month's Coach Training</em>. Edit any piece below — all projected months update immediately.
   </div>
-  <div style="font-size:11px; color: var(--text-muted); margin-top:10px;">
-    Projected months: Revenue = Rev Baseline − Baseline CT+Cred avg + Month's Coach Training Rev.
-    Expenses use the Monthly Expenses Baseline.
+
+  <div style="font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; font-weight: 600; margin-bottom: 8px;">Expected monthly revenue (per piece)</div>
+  <div class="grid-2col">
+    <label><span>Coach Membership</span><input type="number" id="base-membership" step="1"></label>
+    <label><span>S2 Sync App</span><input type="number" id="base-sync" step="1"></label>
+    <label><span>All Other Revenue <span style="font-weight:400;">(CEO Refuel, Pulse, Onboarding, etc.)</span></span><input type="number" id="base-other" step="1"></label>
+    <label><span>Monthly Expenses Baseline</span><input type="number" id="base-exp" step="1"></label>
+  </div>
+
+  <div style="font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; font-weight: 600; margin: 18px 0 8px 0;">Coach Training / Credentialing by month</div>
+  <div class="grid-2col">
+    <label><span>Aug</span><input type="number" id="ct-aug" step="1"></label>
+    <label><span>Sep</span><input type="number" id="ct-sep" step="1"></label>
+    <label><span>Oct</span><input type="number" id="ct-oct" step="1"></label>
+    <label><span>Nov</span><input type="number" id="ct-nov" step="1"></label>
+    <label><span>Dec</span><input type="number" id="ct-dec" step="1"></label>
+  </div>
+
+  <div style="font-size:12px; color: var(--text); margin-top:16px; padding: 10px 12px; background: var(--gold-soft); border-radius: 6px; line-height: 1.6;">
+    <strong style="color: var(--dark);">Resulting projected monthly revenue (with your current inputs):</strong><br>
+    <span id="projected-rev-summary"></span>
   </div>
 </div>
 
+</div><!-- /tab-2026 -->
+
+<div id="tab-2027" class="tab-panel">
+  <div class="card-row">
+    <div class="card">
+      <div class="label">Jan 1, 2027 Starting Cash</div>
+      <div class="val" id="y27-start">$—</div>
+      <div class="sub-val">= Dec 31, 2026 end</div>
+    </div>
+    <div class="card">
+      <div class="label">Expected Monthly Net</div>
+      <div class="val" id="y27-net">$—</div>
+      <div class="sub-val">Revenue − Expenses</div>
+    </div>
+    <div class="card">
+      <div class="label">Full-Year Net (12 mo)</div>
+      <div class="val" id="y27-annual-net">$—</div>
+      <div class="sub-val">Projected change in cash</div>
+    </div>
+    <div class="card">
+      <div class="label">Dec 31, 2027 End Cash</div>
+      <div class="val" id="y27-end">$—</div>
+      <div class="sub-val">Starting + Full-Year Net</div>
+    </div>
+  </div>
+
+  <div id="y27-runway-banner" style="display:none; background: linear-gradient(135deg, var(--pink-soft), rgba(235,7,139,0.08)); border: 2px solid var(--pink); border-radius: 12px; padding: 16px 20px; margin-bottom: 18px;">
+    <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap;">
+      <div style="font-size: 32px;">⚠️</div>
+      <div style="flex: 1; min-width: 200px;">
+        <div style="font-size: 12px; color: var(--pink); text-transform: uppercase; letter-spacing: 1px; font-weight: 600; margin-bottom: 2px;">Cash Runs Out</div>
+        <div style="font-size: 22px; font-weight: 600; color: var(--dark);" id="y27-runway-month">—</div>
+        <div style="font-size: 13px; color: var(--text-muted); margin-top: 4px;" id="y27-runway-detail"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="instructions">
+    <strong>2027 is a simple projection.</strong>
+    Starting cash auto-links to Dec 31, 2026. Set your expected monthly revenue and expenses below — the model assumes the same each month. Change 2026 inputs and 2027 follows. The Feb Coach Refuel event is factored in as a $14K outflow (sponsor money going to event expenses).
+  </div>
+
+  <div class="section">
+    <h2>Your 2027 Assumptions</h2>
+    <div class="grid-2col" style="max-width: 800px;">
+      <label><span>Expected monthly revenue</span><input type="number" id="y27-rev" step="100"></label>
+      <label><span>Expected monthly expenses</span><input type="number" id="y27-exp" step="100"></label>
+      <label><span>Leader Accelerator — new training (tentative)</span><input type="number" id="y27-leader-accelerator" step="100"></label>
+      <label><span>Quarterly coach commission payout</span><input type="number" id="y27-commission" step="100"></label>
+    </div>
+    <div style="font-size:12px; color: var(--text-muted); margin-top:12px; padding: 10px 12px; background: var(--blue-soft); border-radius: 6px; line-height: 1.6;">
+      <strong style="color: var(--dark);">Baked in:</strong><br>
+      • S2 Sync price increase (Jan 2027): +$3,000/mo recurring → core monthly revenue of $38,714<br>
+      • <strong>Leader Accelerator</strong> training (tentative): editable above. Set to $0 to see what happens if it doesn't launch.<br>
+      • <strong>Quarterly coach commission</strong> (10% of S2 Sync revenue) paid in <strong>Jan, Apr, Jul, Oct</strong><br>
+      • Feb Coach Refuel event ($14K restricted sponsor money going out as event expenses)
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>2027 Monthly Cash Projection</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Month</th>
+          <th>Revenue</th>
+          <th>Expenses</th>
+          <th>Net</th>
+          <th>End Cash</th>
+        </tr>
+      </thead>
+      <tbody id="y27-body"></tbody>
+    </table>
+  </div>
+
+  <div class="section">
+    <h2>Cash Trajectory</h2>
+    <div id="y27-chart-wrap" style="position: relative; height: 320px;"><canvas id="y27-chart"></canvas></div>
+  </div>
+</div><!-- /tab-2027 -->
+
 <div class="footer-brand">
-  System & Soul Framework, LLC · Financial Dashboard · Data as of end of July 2026
+  System & Soul Framework, LLC · Financial Dashboard · 2026 data through Sep · 2027 projection
 </div>
 
 </div><!-- /app -->
@@ -458,18 +650,25 @@ function unlock() {
 <script>
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const DAYS_IN_MONTH = { Jan:31, Feb:28, Mar:31, Apr:30, May:31, Jun:30, Jul:31, Aug:31, Sep:30, Oct:31, Nov:30, Dec:31 };
-const STORAGE_KEY = 'cashflow-2026-v3';
+const STORAGE_KEY = 'cashflow-2026-v18';
 
 const DEFAULT_STATE = {
   baseline: {
-    revenue: 45057, expenses: 43477, coachTrainingBaseline: 7515,
-    coachTrainingByMonth: { Aug: 6080, Sep: 8080, Oct: 4580, Nov: 7515, Dec: 7515 }
+    coachMembership: 18937,
+    s2Sync: 11600,
+    otherRevenue: 5177,
+    expenses: 42186,
+    coachTrainingByMonth: { Aug: 6080, Sep: 8080, Oct: 0, Nov: 0, Dec: 0 }
   },
   scenario: {
-    revAdjPct: 0, expAdjPct: 0, revGrowthPct: 0, oneTime: [], showScenario: true
+    revAdjAbs: 0, expAdjAbs: 0, revGrowthAbs: 0,
+    oneTime: [],
+    showScenario: true
   },
   savedScenarios: {},
-  todaysCash: { amount: 39759.74, month: 'Aug', day: 30 },
+  todaysCash: { amount: 49745.84, month: 'Dec', day: 1 },
+  restrictedCash: { amount: 14000, label: 'Feb Coach Refuel event sponsors' },
+  y2027: { monthlyRev: 38714, monthlyExp: 42186, quarterlyCommission: 4380, leaderAccelerator: 2500 },
   monthly: [
     { month:'Jan', type:'actual', revenue:48609.20, expenses:39280.64, endCash:49591.25 },
     { month:'Feb', type:'actual', revenue:34828.94, expenses:57675.04, endCash:21093.63 },
@@ -478,10 +677,10 @@ const DEFAULT_STATE = {
     { month:'May', type:'actual', revenue:39959.56, expenses:35645.05, endCash:24614.54 },
     { month:'Jun', type:'actual', revenue:45363.72, expenses:36240.02, endCash:31766.98 },
     { month:'Jul', type:'actual', revenue:52251.04, expenses:39745.84, endCash:45429.38 },
-    { month:'Aug', type:'projected', revenue:null, expenses:null, endCash:null },
-    { month:'Sep', type:'projected', revenue:null, expenses:null, endCash:null },
-    { month:'Oct', type:'projected', revenue:null, expenses:null, endCash:null },
-    { month:'Nov', type:'projected', revenue:null, expenses:null, endCash:null },
+    { month:'Aug', type:'actual', revenue:32753.32, expenses:38047.07, endCash:39759.74 },
+    { month:'Sep', type:'actual', revenue:39031.24, expenses:34694.65, endCash:43405.16 },
+    { month:'Oct', type:'actual', revenue:36629, expenses:38152.94, endCash:41881.22 },
+    { month:'Nov', type:'actual', revenue:36122.67, expenses:30568.59, endCash:47435.30 },
     { month:'Dec', type:'projected', revenue:null, expenses:null, endCash:null },
   ]
 };
@@ -499,6 +698,8 @@ function loadState() {
       if (!s.scenario.oneTime) s.scenario.oneTime = [];
       if (!s.savedScenarios) s.savedScenarios = {};
       if (!s.todaysCash) s.todaysCash = JSON.parse(JSON.stringify(DEFAULT_STATE.todaysCash));
+      if (!s.restrictedCash) s.restrictedCash = JSON.parse(JSON.stringify(DEFAULT_STATE.restrictedCash));
+      if (!s.y2027) s.y2027 = JSON.parse(JSON.stringify(DEFAULT_STATE.y2027));
       return s;
     }
   } catch (e) { console.warn('Load failed:', e); }
@@ -506,13 +707,36 @@ function loadState() {
 }
 
 // ---- Save / share scenarios ----
-function saveScenario() {
-  const name = prompt('Save scenario as:', 'My Scenario ' + (Object.keys(state.savedScenarios).length + 1));
+async function customPrompt(msg, def) {
+  return new Promise(resolve => {
+    const overlay = document.createElement('div');
+    overlay.style.cssText = 'position:fixed; inset:0; background:rgba(60,66,88,0.5); display:flex; align-items:center; justify-content:center; z-index:10000; padding:20px;';
+    overlay.innerHTML = `
+      <div style="background:white; padding:24px; border-radius:12px; max-width:400px; width:100%; box-shadow:0 10px 40px rgba(0,0,0,0.2);">
+        <p style="margin:0 0 12px 0; font-weight:500; color:#3C4258;">${msg}</p>
+        <input type="text" value="${(def||'').replace(/"/g,'&quot;')}" style="width:100%; padding:8px 10px; border:1px solid #E4E5EA; border-radius:6px; margin-bottom:14px; font-family:inherit; font-size:14px; box-sizing:border-box;">
+        <div style="display:flex; gap:8px; justify-content:flex-end;">
+          <button class="cp-cancel" style="padding:7px 14px; border:1px solid #E4E5EA; border-radius:6px; background:white; cursor:pointer; font-family:inherit;">Cancel</button>
+          <button class="cp-ok" style="padding:7px 14px; background:#4D80F3; color:white; border:1px solid #4D80F3; border-radius:6px; cursor:pointer; font-family:inherit;">Save</button>
+        </div>
+      </div>`;
+    document.body.appendChild(overlay);
+    const inp = overlay.querySelector('input');
+    inp.focus(); inp.select();
+    const cleanup = (r) => { document.body.removeChild(overlay); resolve(r); };
+    overlay.querySelector('.cp-ok').onclick = () => cleanup(inp.value || null);
+    overlay.querySelector('.cp-cancel').onclick = () => cleanup(null);
+    overlay.onclick = (e) => { if (e.target === overlay) cleanup(null); };
+    inp.onkeydown = (e) => { if (e.key === 'Enter') cleanup(inp.value || null); if (e.key === 'Escape') cleanup(null); };
+  });
+}
+async function saveScenario() {
+  const name = await customPrompt('Save scenario as:', 'My Scenario ' + (Object.keys(state.savedScenarios).length + 1));
   if (!name) return;
   state.savedScenarios[name] = {
-    revAdjPct: state.scenario.revAdjPct,
-    expAdjPct: state.scenario.expAdjPct,
-    revGrowthPct: state.scenario.revGrowthPct,
+    revAdjAbs: state.scenario.revAdjAbs,
+    expAdjAbs: state.scenario.expAdjAbs,
+    revGrowthAbs: state.scenario.revGrowthAbs,
     oneTime: JSON.parse(JSON.stringify(state.scenario.oneTime)),
     savedAt: new Date().toISOString()
   };
@@ -522,9 +746,9 @@ function saveScenario() {
 function loadSavedScenario(name) {
   if (!name || !state.savedScenarios[name]) return;
   const s = state.savedScenarios[name];
-  state.scenario.revAdjPct = s.revAdjPct;
-  state.scenario.expAdjPct = s.expAdjPct;
-  state.scenario.revGrowthPct = s.revGrowthPct;
+  state.scenario.revAdjAbs = s.revAdjAbs ?? 0;
+  state.scenario.expAdjAbs = s.expAdjAbs ?? 0;
+  state.scenario.revGrowthAbs = s.revGrowthAbs ?? 0;
   state.scenario.oneTime = JSON.parse(JSON.stringify(s.oneTime || []));
   saveState(); render();
 }
@@ -651,8 +875,8 @@ function computeBaseline() {
     if (m.type === 'actual') {
       prevEnd = m.endCash;
     } else {
-      const ct = b.coachTrainingByMonth[m.month] ?? b.coachTrainingBaseline;
-      const rev = b.revenue - b.coachTrainingBaseline + ct;
+      const ct = b.coachTrainingByMonth[m.month] ?? 0;
+      const rev = (b.coachMembership || 0) + (b.s2Sync || 0) + (b.otherRevenue || 0) + ct;
       m.revenue = rev;
       m.expenses = b.expenses;
       // If today's cash falls in THIS projected month, anchor end cash to it + pro-rated remaining days
@@ -676,12 +900,12 @@ function computeScenario() {
       prevEnd = m.endCash;
       scenarioEndCash[i] = m.endCash;
     } else {
-      const ct = b.coachTrainingByMonth[m.month] ?? b.coachTrainingBaseline;
-      let rev = b.revenue - b.coachTrainingBaseline + ct;
+      const ct = b.coachTrainingByMonth[m.month] ?? 0;
+      let rev = (b.coachMembership || 0) + (b.s2Sync || 0) + (b.otherRevenue || 0) + ct;
       let exp = b.expenses;
-      rev = rev * (1 + s.revAdjPct / 100);
-      exp = exp * (1 + s.expAdjPct / 100);
-      if (s.revGrowthPct) rev = rev * Math.pow(1 + s.revGrowthPct / 100, projectedIdx);
+      rev = rev + (s.revAdjAbs || 0);
+      exp = exp + (s.expAdjAbs || 0);
+      if (s.revGrowthAbs) rev = rev + (s.revGrowthAbs * projectedIdx);
       s.oneTime.forEach(item => {
         if (item.month === m.month) {
           if (item.type === 'revenue') rev += Number(item.amount) || 0;
@@ -703,7 +927,7 @@ function computeScenario() {
 
 function render() {
   computeBaseline(); computeScenario();
-  renderCards(); renderTable(); renderBaselineInputs(); renderScenarioInputs(); renderOneTimeList(); renderTodaysCashInputs(); renderChart();
+  renderCards(); renderTable(); renderBaselineInputs(); renderProjectedRevSummary(); renderScenarioInputs(); renderOneTimeList(); renderTodaysCashInputs(); renderChart();
 }
 
 function renderCards() {
@@ -713,15 +937,26 @@ function renderCards() {
   });
   // Prefer today's cash if set, otherwise last actual
   const tc = state.todaysCash;
+  let currentAmount = 0;
   if (tc && tc.amount) {
+    currentAmount = tc.amount;
     document.getElementById('current-cash').textContent = fmt(tc.amount);
     document.getElementById('current-cash-as-of').textContent = tc.month + ' ' + tc.day + ' (today)';
   } else {
+    currentAmount = lastActual ? lastActual.endCash : 0;
     document.getElementById('current-cash').textContent = lastActual ? fmt(lastActual.endCash) : '$—';
     document.getElementById('current-cash-as-of').textContent = lastActual ? 'End of ' + lastActual.month : '';
   }
-  document.getElementById('ytd-net').textContent = fmt(ytdNet);
-  document.getElementById('ytd-months').textContent = actualCount + ' month' + (actualCount === 1 ? '' : 's') + ' of actuals';
+  // Available for operations = current - restricted
+  const r = state.restrictedCash || { amount: 0, label: '' };
+  const restrictedAmt = r.amount || 0;
+  const available = currentAmount - restrictedAmt;
+  document.getElementById('available-cash').textContent = fmt(available);
+  if (restrictedAmt > 0) {
+    document.getElementById('available-cash-note').innerHTML = `ex $${restrictedAmt.toLocaleString()} restricted${r.label ? ' <span style="color: var(--pink);">(' + r.label + ')</span>' : ''}`;
+  } else {
+    document.getElementById('available-cash-note').textContent = 'No restricted cash';
+  }
   const dec = state.monthly[11];
   document.getElementById('year-end').textContent = fmt(dec.endCash);
   document.getElementById('year-end-scenario').textContent = fmt(scenarioEndCash[11]);
@@ -784,16 +1019,36 @@ function renderTodaysCashInputs() {
   document.getElementById('today-amount').value = tc.amount ?? '';
   document.getElementById('today-month').value = tc.month || 'Aug';
   document.getElementById('today-day').value = tc.day || '';
+  const r = state.restrictedCash || {};
+  const rAmt = document.getElementById('restricted-amount');
+  const rLabel = document.getElementById('restricted-label');
+  if (rAmt) rAmt.value = r.amount ?? 0;
+  if (rLabel) rLabel.value = r.label || '';
 }
 function clearTodaysCash() {
   state.todaysCash = { amount: null, month: null, day: null };
   saveState(); render();
 }
+function renderProjectedRevSummary() {
+  const el = document.getElementById('projected-rev-summary');
+  if (!el) return;
+  const b = state.baseline;
+  const parts = state.monthly
+    .filter(m => m.type === 'projected')
+    .map(m => {
+      const ct = b.coachTrainingByMonth[m.month] ?? 0;
+      const rev = (b.coachMembership || 0) + (b.s2Sync || 0) + (b.otherRevenue || 0) + ct;
+      const ctLabel = ct === 0 ? '<span style="color: var(--pink); font-weight:600;">$0 CT</span>' : '$' + ct.toLocaleString() + ' CT';
+      return `<strong>${m.month}:</strong> $${Math.round(rev).toLocaleString()} (${ctLabel})`;
+    });
+  el.innerHTML = parts.join(' &nbsp;·&nbsp; ');
+}
 function renderBaselineInputs() {
   const b = state.baseline;
-  document.getElementById('base-rev').value = b.revenue;
+  document.getElementById('base-membership').value = b.coachMembership || 0;
+  document.getElementById('base-sync').value = b.s2Sync || 0;
+  document.getElementById('base-other').value = b.otherRevenue || 0;
   document.getElementById('base-exp').value = b.expenses;
-  document.getElementById('ct-baseline').value = b.coachTrainingBaseline;
   document.getElementById('ct-aug').value = b.coachTrainingByMonth.Aug;
   document.getElementById('ct-sep').value = b.coachTrainingByMonth.Sep;
   document.getElementById('ct-oct').value = b.coachTrainingByMonth.Oct;
@@ -802,18 +1057,19 @@ function renderBaselineInputs() {
 }
 function renderScenarioInputs() {
   const s = state.scenario;
-  document.getElementById('rev-adj').value = s.revAdjPct;
-  document.getElementById('exp-adj').value = s.expAdjPct;
-  document.getElementById('rev-growth').value = s.revGrowthPct;
+  document.getElementById('rev-adj').value = s.revAdjAbs || 0;
+  document.getElementById('exp-adj').value = s.expAdjAbs || 0;
+  document.getElementById('rev-growth').value = s.revGrowthAbs || 0;
   document.getElementById('scenario-on').checked = s.showScenario;
-  updateSliderLabel('rev-adj', s.revAdjPct, '%');
-  updateSliderLabel('exp-adj', s.expAdjPct, '%');
-  updateSliderLabel('rev-growth', s.revGrowthPct, '%/mo');
+  updateSliderLabel('rev-adj', s.revAdjAbs || 0, '');
+  updateSliderLabel('exp-adj', s.expAdjAbs || 0, '');
+  updateSliderLabel('rev-growth', s.revGrowthAbs || 0, '/mo');
 }
 function updateSliderLabel(id, val, suffix) {
   const el = document.getElementById(id + '-val');
-  const sign = val > 0 ? '+' : '';
-  el.textContent = sign + val + suffix;
+  const sign = val > 0 ? '+' : val < 0 ? '-' : '';
+  const absVal = Math.abs(val).toLocaleString();
+  el.textContent = sign + '$' + absVal + suffix;
   el.className = 'value ' + (val > 0 ? 'pos' : val < 0 ? 'neg' : '');
 }
 
@@ -865,11 +1121,187 @@ function removeOneTime(i) {
   saveState(); render();
 }
 
+// ---- 2027 Simplified Projection ----
+let y27Chart = null;
+
+function switchTab(year) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  event.target.classList.add('active');
+  document.getElementById('tab-' + year).classList.add('active');
+  if (year === '2027') { render2027(); }
+  else { if (chart) { chart.resize(); } }
+}
+
+function render2027() {
+  const y = state.y2027;
+  // Start = Dec 2026 scenario end (if scenario on) else baseline end
+  const dec2026Base = state.monthly[11].endCash || 0;
+  const dec2026Sc = scenarioEndCash[11] ?? dec2026Base;
+  const start = state.scenario.showScenario ? dec2026Sc : dec2026Base;
+  const leaderAccel = y.leaderAccelerator || 0;
+  const totalRev = (y.monthlyRev || 0) + leaderAccel;
+  const monthlyNet = totalRev - (y.monthlyExp || 0);
+  // Factor in Feb event: restricted cash flowing out as event expense
+  const febEventOutflow = (state.restrictedCash && state.restrictedCash.amount) ? state.restrictedCash.amount : 0;
+  // Quarterly coach commission paid Jan/Apr/Jul/Oct
+  const qCommission = y.quarterlyCommission || 0;
+  const commissionMonths = ['Jan', 'Apr', 'Jul', 'Oct'];
+  // Build cumulative month-by-month ending cash
+  const monthEnds = [];
+  let running = start;
+  MONTHS.forEach((mo, i) => {
+    running += monthlyNet;
+    if (commissionMonths.includes(mo)) running -= qCommission;
+    if (mo === 'Feb') running -= febEventOutflow; // event clears restricted money
+    monthEnds.push(running);
+  });
+  const end = monthEnds[11];
+  const annualNet = end - start;
+
+  // Cards
+  document.getElementById('y27-start').textContent = fmt(start);
+  document.getElementById('y27-net').textContent = fmt(monthlyNet);
+  document.getElementById('y27-annual-net').textContent = fmt(annualNet);
+  document.getElementById('y27-end').textContent = fmt(end);
+
+  // Inputs
+  document.getElementById('y27-rev').value = y.monthlyRev;
+  document.getElementById('y27-exp').value = y.monthlyExp;
+  const commInput = document.getElementById('y27-commission');
+  if (commInput) commInput.value = y.quarterlyCommission || 0;
+  const laInput = document.getElementById('y27-leader-accelerator');
+  if (laInput) laInput.value = y.leaderAccelerator || 0;
+
+  // Runway banner — find first month where cash hits/crosses zero
+  const banner = document.getElementById('y27-runway-banner');
+  const monthEl = document.getElementById('y27-runway-month');
+  const detailEl = document.getElementById('y27-runway-detail');
+  let runOutIdx = -1;
+  for (let i = 0; i < monthEnds.length; i++) {
+    if (monthEnds[i] <= 0) { runOutIdx = i; break; }
+  }
+  if (runOutIdx >= 0) {
+    banner.style.display = 'block';
+    monthEl.textContent = MONTHS[runOutIdx] + ' 2027';
+    const prevEnd = runOutIdx === 0 ? start : monthEnds[runOutIdx - 1];
+    detailEl.innerHTML = `At current baseline (Rev $${y.monthlyRev.toLocaleString()}/mo · Exp $${y.monthlyExp.toLocaleString()}/mo · Feb event -$${febEventOutflow.toLocaleString()} · quarterly commission -$${qCommission.toLocaleString()}), cash drops from <strong>${fmt(prevEnd)}</strong> end of ${runOutIdx === 0 ? 'Dec 2026' : MONTHS[runOutIdx - 1]} to <strong style="color: var(--pink);">${fmt(monthEnds[runOutIdx])}</strong> in ${MONTHS[runOutIdx]}.`;
+  } else {
+    banner.style.display = 'none';
+  }
+
+  // Table
+  const body = document.getElementById('y27-body');
+  body.innerHTML = '';
+  MONTHS.forEach((mo, i) => {
+    const tr = document.createElement('tr');
+    tr.className = 'projected';
+    const monthEnd = monthEnds[i];
+    let expThisMonth = y.monthlyExp;
+    const notes = [];
+    if (commissionMonths.includes(mo) && qCommission > 0) {
+      expThisMonth += qCommission;
+      notes.push('<span style="color: var(--pink); font-size: 11px;">+$' + qCommission.toLocaleString() + ' comm</span>');
+    }
+    if (mo === 'Feb' && febEventOutflow > 0) {
+      expThisMonth += febEventOutflow;
+      notes.push('<span style="color: var(--pink); font-size: 11px;">+$' + febEventOutflow.toLocaleString() + ' event</span>');
+    }
+    const netThisMonth = totalRev - expThisMonth;
+    const netClass = netThisMonth >= 0 ? 'net-pos' : 'net-neg';
+    const endClass = monthEnd <= 0 ? 'style="color: var(--pink); font-weight: 700;"' : '';
+    const noteStr = notes.length ? ' ' + notes.join(' ') : '';
+    const revNote = leaderAccel > 0 ? ' <span style="color: var(--green); font-size: 11px;">(incl. $' + leaderAccel.toLocaleString() + ' LA)</span>' : '';
+    tr.innerHTML = `
+      <td><strong>${mo}</strong></td>
+      <td>${fmt(totalRev)}${revNote}</td>
+      <td>${fmt(expThisMonth)}${noteStr}</td>
+      <td class="${netClass}">${fmt(netThisMonth)}</td>
+      <td class="end-cash" ${endClass}>${fmt(monthEnd)}</td>
+    `;
+    body.appendChild(tr);
+  });
+
+  renderY27ChartMulti(monthEnds);
+}
+function renderY27ChartMulti(monthEnds) {
+  const ctx = document.getElementById('y27-chart').getContext('2d');
+  const labels = MONTHS;
+  const colors = monthEnds.map(v => v <= 0 ? '#EB078B' : '#4D80F3');
+  if (y27Chart) { y27Chart.destroy(); y27Chart = null; }
+  y27Chart = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [{
+        label: 'End of Month Cash',
+        data: monthEnds,
+        backgroundColor: colors,
+        borderColor: colors,
+        borderWidth: 0,
+        borderRadius: 4
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#3C4258', padding: 10,
+          titleFont: { family: 'Poppins', weight: 600 }, bodyFont: { family: 'Poppins' },
+          callbacks: { label: (ctx) => fmt(ctx.parsed.y) }
+        }
+      },
+      scales: {
+        y: { beginAtZero: false, ticks: { callback: (v) => '$' + (v/1000).toFixed(0) + 'K', font: { family: 'Poppins', size: 11 }, color: '#7B8199' }, grid: { color: '#E4E5EA' } },
+        x: { ticks: { font: { family: 'Poppins', size: 11 }, color: '#3C4258' }, grid: { display: false } }
+      }
+    }
+  });
+}
+
+function renderY27Chart(start, monthlyNet) {
+  const ctx = document.getElementById('y27-chart').getContext('2d');
+  const labels = MONTHS;
+  const data = MONTHS.map((_, i) => start + monthlyNet * (i + 1));
+  if (y27Chart) { y27Chart.destroy(); y27Chart = null; }
+  y27Chart = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [{
+        label: 'End of Month Cash',
+        data,
+        backgroundColor: '#4D80F3',
+        borderColor: '#4D80F3',
+        borderWidth: 0,
+        borderRadius: 4
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#3C4258', padding: 10,
+          titleFont: { family: 'Poppins', weight: 600 }, bodyFont: { family: 'Poppins' },
+          callbacks: { label: (ctx) => fmt(ctx.parsed.y) }
+        }
+      },
+      scales: {
+        y: { beginAtZero: false, ticks: { callback: (v) => '$' + (v/1000).toFixed(0) + 'K', font: { family: 'Poppins', size: 11 }, color: '#7B8199' }, grid: { color: '#E4E5EA' } },
+        x: { ticks: { font: { family: 'Poppins', size: 11 }, color: '#3C4258' }, grid: { display: false } }
+      }
+    }
+  });
+}
+
 function wireInputs() {
   const baselineMap = {
-    'base-rev': v => state.baseline.revenue = v,
+    'base-membership': v => state.baseline.coachMembership = v,
+    'base-sync': v => state.baseline.s2Sync = v,
+    'base-other': v => state.baseline.otherRevenue = v,
     'base-exp': v => state.baseline.expenses = v,
-    'ct-baseline': v => state.baseline.coachTrainingBaseline = v,
     'ct-aug': v => state.baseline.coachTrainingByMonth.Aug = v,
     'ct-sep': v => state.baseline.coachTrainingByMonth.Sep = v,
     'ct-oct': v => state.baseline.coachTrainingByMonth.Oct = v,
@@ -883,16 +1315,16 @@ function wireInputs() {
     });
   });
   const scMap = {
-    'rev-adj': v => state.scenario.revAdjPct = v,
-    'exp-adj': v => state.scenario.expAdjPct = v,
-    'rev-growth': v => state.scenario.revGrowthPct = v,
+    'rev-adj': v => state.scenario.revAdjAbs = v,
+    'exp-adj': v => state.scenario.expAdjAbs = v,
+    'rev-growth': v => state.scenario.revGrowthAbs = v,
   };
   Object.entries(scMap).forEach(([id, setter]) => {
     document.getElementById(id).addEventListener('input', (e) => {
       const v = parseFloat(e.target.value);
       if (!isNaN(v)) {
         setter(v);
-        const suffix = id === 'rev-growth' ? '%/mo' : '%';
+        const suffix = id === 'rev-growth' ? '/mo' : '';
         updateSliderLabel(id, v, suffix);
         saveState(); render();
       }
@@ -918,6 +1350,36 @@ function wireInputs() {
   tcAmount.addEventListener('change', updateTC);
   tcMonth.addEventListener('change', updateTC);
   tcDay.addEventListener('change', updateTC);
+
+  // Restricted cash inputs
+  const rAmt = document.getElementById('restricted-amount');
+  const rLabel = document.getElementById('restricted-label');
+  if (rAmt) rAmt.addEventListener('change', (e) => {
+    const v = parseFloat(e.target.value);
+    state.restrictedCash = state.restrictedCash || { amount: 0, label: '' };
+    state.restrictedCash.amount = isNaN(v) ? 0 : v;
+    saveState(); render();
+  });
+  if (rLabel) rLabel.addEventListener('change', (e) => {
+    state.restrictedCash = state.restrictedCash || { amount: 0, label: '' };
+    state.restrictedCash.label = e.target.value;
+    saveState(); render();
+  });
+
+  // 2027 simple inputs (rev, exp, quarterly commission)
+  const y27Map = {
+    'y27-rev': v => state.y2027.monthlyRev = v,
+    'y27-exp': v => state.y2027.monthlyExp = v,
+    'y27-commission': v => state.y2027.quarterlyCommission = v,
+    'y27-leader-accelerator': v => state.y2027.leaderAccelerator = v,
+  };
+  Object.entries(y27Map).forEach(([id, setter]) => {
+    const el = document.getElementById(id); if (!el) return;
+    el.addEventListener('change', (e) => {
+      const v = parseFloat(e.target.value);
+      if (!isNaN(v)) { setter(v); saveState(); render2027(); }
+    });
+  });
 }
 
 function renderChart() {
